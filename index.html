@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Super Iconic — Interactive Adobe CS3 Mosaic Viewer</title>
+  <meta name="description" content="Interactive WebGL spring-lens viewer for the Super Iconic Adobe CS3 quadtree mosaic portrait with full-display icon expansion." />
+  <meta property="og:title" content="Super Iconic — Interactive Adobe CS3 Mosaic Viewer" />
+  <meta property="og:description" content="Roll over the mosaic to magnify individual Adobe CS3 icons; click any icon to blow it up full screen." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://jnackgit.github.io/super-iconic/" />
+  <meta property="og:image" content="https://jnackgit.github.io/super-iconic/assets/SUPER_ICONIC.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23003c80'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='system-ui,sans-serif' font-weight='700' font-size='34'%3EPs%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f4f2ee;
+      --card: rgba(255, 255, 255, 0.88);
+      --card-solid: rgba(255, 255, 255, 0.96);
+      --fg: #18181b;
+      --muted: #62626c;
+      --border: rgba(24, 24, 27, 0.11);
+      --track: rgba(24, 24, 27, 0.05);
+      --slider-track: rgba(24, 24, 27, 0.18);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 18px rgba(0, 0, 0, 0.06);
+      --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.12);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151619;
+        --card: rgba(28, 29, 34, 0.86);
+        --card-solid: rgba(28, 29, 34, 0.96);
+        --fg: #f4f4f6;
+        --muted: #a1a1aa;
+        --border: rgba(255, 255, 255, 0.12);
+        --track: rgba(255, 255, 255, 0.06);
+        --slider-track: rgba(255, 255, 255, 0.22);
+        --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.30);
+        --shadow-md: 0 4px 18px rgba(0, 0, 0, 0.35);
+        --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #glCanvas, #fallbackCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #stage.custom-cursor-active {
+      cursor: none;
+    }
+
+    #customCursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+      will-change: transform, opacity;
+    }
+
+    #customCursor.visible {
+      opacity: 1;
+    }
+
+    #customCursor .cross-lines {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      transform-origin: 14px 14px;
+    }
+
+    #customCursor .ring-shape {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      transform-origin: 14px 14px;
+      transform: scale(0.35);
+      opacity: 0;
+    }
+
+    #customCursor.mode-expanded .cross-lines {
+      transform: scale(0.35) rotate(45deg);
+      opacity: 0;
+    }
+
+    #customCursor.mode-expanded .ring-shape {
+      transform: scale(1);
+      opacity: 1;
+    }
+
+    #customCursor.clicking {
+      filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.3));
+    }
+
+    /* Bottom editorial caption pill */
+    #captionBar {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 30;
+      pointer-events: none;
+      max-width: calc(100vw - 32px);
+      padding: 6px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      font-size: 12px;
+      line-height: 1.35;
+      background: var(--card);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: opacity 0.26s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease;
+    }
+
+    #captionPrimary {
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #captionSecondary {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .divider-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--muted);
+      opacity: 0.45;
+      flex-shrink: 0;
+    }
+
+    #captionBar.exhibition-mode {
+      background: rgba(255, 255, 255, 0.92);
+      color: #18181b;
+      border-color: rgba(24, 24, 27, 0.10);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.07);
+    }
+
+    #captionBar.exhibition-mode #captionSecondary {
+      color: #52525b;
+    }
+
+    #captionBar.exhibition-mode .divider-dot {
+      background: rgba(24, 24, 27, 0.25);
+      opacity: 1;
+    }
+
+    /* Discreet top-right controls toggle & popover */
+    #controlsWrap {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    #controlsBtn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      opacity: 0.86;
+      background: var(--card);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: opacity 0.2s ease, background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+    }
+
+    #controlsBtn:hover {
+      opacity: 1;
+    }
+
+    #controlsBtn.exhibition-mode {
+      background: rgba(255, 255, 255, 0.90);
+      color: #27272a;
+      border-color: rgba(24, 24, 27, 0.10);
+    }
+
+    #controlsPanel {
+      width: 248px;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      background: var(--card-solid);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transform-origin: top right;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #controlsPanel.hidden-panel {
+      opacity: 0;
+      transform: scale(0.95) translateY(-6px);
+      pointer-events: none;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .panel-stat {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .control-label {
+      color: var(--muted);
+    }
+
+    .control-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--slider-track);
+      color: var(--fg);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: currentColor;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+    }
+
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: currentColor;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+    }
+
+    .spring-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--track);
+    }
+
+    .spring-opt {
+      padding: 4px 0;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      background: transparent;
+      color: var(--muted);
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .spring-opt.active {
+      background: var(--fg);
+      color: var(--bg);
+    }
+
+    .toggle-section {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      color: var(--muted);
+    }
+
+    .toggle-row input {
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+      accent-color: var(--fg);
+    }
+
+    /* Loading curtain */
+    #loadingOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 12px;
+      transition: opacity 0.35s ease;
+    }
+
+    #loadingOverlay.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner-ring {
+      width: 24px;
+      height: 24px;
+      border: 2px solid var(--slider-track);
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="glCanvas" aria-label="Interactive Adobe CS3 mosaic portrait viewer"></canvas>
+    <canvas id="fallbackCanvas" style="display:none;" aria-label="Interactive Adobe CS3 mosaic portrait viewer"></canvas>
+  </div>
+
+  <!-- Minimalist crosshair (+) / return ring (o) cursor -->
+  <div id="customCursor" aria-hidden="true">
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+      <g class="cross-lines">
+        <path d="M14 5V23M5 14H23" stroke="rgba(255,255,255,0.88)" stroke-width="3.2" stroke-linecap="round" />
+        <path d="M14 5V23M5 14H23" stroke="#18181b" stroke-width="1.35" stroke-linecap="round" />
+      </g>
+      <g class="ring-shape">
+        <circle cx="14" cy="14" r="7.5" stroke="rgba(255,255,255,0.9)" stroke-width="3.2" />
+        <circle cx="14" cy="14" r="7.5" stroke="#18181b" stroke-width="1.45" />
+      </g>
+    </svg>
+  </div>
+
+  <!-- Discreet top-right controls toggle & popover -->
+  <div id="controlsWrap">
+    <button
+      id="controlsBtn"
+      type="button"
+      title="Lens & viewer settings"
+      aria-expanded="false"
+      aria-controls="controlsPanel"
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="6" x2="20" y2="6" />
+        <circle cx="9" cy="6" r="2" fill="currentColor" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <circle cx="15" cy="12" r="2" fill="currentColor" />
+        <line x1="4" y1="18" x2="20" y2="18" />
+        <circle cx="11" cy="18" r="2" fill="currentColor" />
+      </svg>
+      <span>Lens</span>
+    </button>
+
+    <div id="controlsPanel" class="hidden-panel">
+      <div class="panel-header">
+        <span class="panel-title">Viewer Physics</span>
+        <span id="tileCountStat" class="panel-stat">3,893 tiles</span>
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="lensPower" class="control-label">Magnification</label>
+          <span id="lensPowerVal" class="control-val">1.00×</span>
+        </div>
+        <input id="lensPower" type="range" min="0.3" max="2.0" step="0.05" value="1.0" class="studio-slider" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="lensRadius" class="control-label">Lens Radius</label>
+          <span id="lensRadiusVal" class="control-val">1.00×</span>
+        </div>
+        <input id="lensRadius" type="range" min="0.55" max="1.6" step="0.05" value="1.0" class="studio-slider" />
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Spring Feel</span>
+        <div class="spring-grid">
+          <button type="button" data-spring="elastic" class="spring-opt active">Elastic</button>
+          <button type="button" data-spring="snappy" class="spring-opt">Snappy</button>
+          <button type="button" data-spring="gentle" class="spring-opt">Gentle</button>
+        </div>
+      </div>
+
+      <div class="toggle-section">
+        <label class="toggle-row">
+          <span>Super-resolve icons</span>
+          <input id="enhanceToggle" type="checkbox" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Show quadtree grid</span>
+          <input id="gridToggle" type="checkbox" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal bottom floating caption -->
+  <div id="captionBar">
+    <span id="captionPrimary">Hover over portrait to magnify</span>
+    <span id="captionDot1" class="divider-dot"></span>
+    <span id="captionSecondary">Click any icon to expand</span>
+  </div>
+
+  <!-- Brief loading overlay while assets decode -->
+  <div id="loadingOverlay">
+    <div class="spinner-ring"></div>
+    <div style="color: var(--muted);">Preparing 3,893 mosaic icons…</div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const MOSAIC_URL  = './assets/SUPER_ICONIC.jpg';
+    const ATLAS_URL   = './assets/exemplar_atlas.webp';
+    const DATASET_URL = './assets/mosaic_dataset.json';
+
+    const stageEl         = document.getElementById('stage');
+    const glCanvas        = document.getElementById('glCanvas');
+    const fbCanvas        = document.getElementById('fallbackCanvas');
+    const cursorEl        = document.getElementById('customCursor');
+    const captionBar      = document.getElementById('captionBar');
+    const captionPrimary  = document.getElementById('captionPrimary');
+    const captionSec      = document.getElementById('captionSecondary');
+    const controlsWrap    = document.getElementById('controlsWrap');
+    const controlsBtn     = document.getElementById('controlsBtn');
+    const controlsPanel   = document.getElementById('controlsPanel');
+    const loadingOverlay  = document.getElementById('loadingOverlay');
+
+    const lensPowerInput  = document.getElementById('lensPower');
+    const lensPowerVal    = document.getElementById('lensPowerVal');
+    const lensRadiusInput = document.getElementById('lensRadius');
+    const lensRadiusVal   = document.getElementById('lensRadiusVal');
+    const enhanceToggle   = document.getElementById('enhanceToggle');
+    const gridToggle      = document.getElementById('gridToggle');
+    const tileCountStat   = document.getElementById('tileCountStat');
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = src;
+      });
+    }
+
+    Promise.all([
+      fetch(DATASET_URL).then((r) => {
+        if (!r.ok) throw new Error('Failed to load dataset (' + r.status + ')');
+        return r.json();
+      }),
+      loadImage(MOSAIC_URL),
+      loadImage(ATLAS_URL),
+    ])
+      .then(([DATASET, mosaicImg, atlasImg]) => boot(DATASET, mosaicImg, atlasImg))
+      .catch((err) => {
+        console.error('Failed to initialize viewer:', err);
+        loadingOverlay.innerHTML = '<div>Failed to load mosaic assets.</div>';
+      });
+
+    function boot(DATASET, imgMosaicEl, imgAtlasEl) {
+      const SPRING_PRESETS = {
+        elastic: { k: 215, c: 16.2 },
+        snappy:  { k: 340, c: 25.5 },
+        gentle:  { k: 135, c: 15.8 },
+      };
+
+      const config = {
+        lensPower: 1.0,
+        lensRadius: 1.0,
+        springKey: 'elastic',
+        enhance: true,
+        showGrid: false,
+      };
+
+      const DEPTH_PX = [64, 32, 16, 8];
+
+      const IMG_W      = DATASET.width;
+      const IMG_H      = DATASET.height;
+      const BASE_CW    = IMG_W / DATASET.cols;
+      const BASE_CH    = IMG_H / DATASET.rows;
+      const ATLAS_COLS = DATASET.atlasCols;
+      const ATLAS_ROWS = DATASET.atlasRows;
+      const EX_SIZE    = DATASET.exSize;
+      const TEMPLATES  = DATASET.templates;
+      const LEAVES     = DATASET.leaves;
+      const N          = LEAVES.length;
+
+      tileCountStat.textContent = N.toLocaleString() + ' tiles';
+
+      const tileCol    = new Int16Array(N);
+      const tileRow    = new Int16Array(N);
+      const tileDepth  = new Uint8Array(N);
+      const tileTid    = new Uint16Array(N);
+      const normCx     = new Float32Array(N);
+      const normCy     = new Float32Array(N);
+      const normW      = new Float32Array(N);
+      const normH      = new Float32Array(N);
+      const mU0 = new Float32Array(N), mV0 = new Float32Array(N);
+      const mU1 = new Float32Array(N), mV1 = new Float32Array(N);
+      const aU0 = new Float32Array(N), aV0 = new Float32Array(N);
+      const aU1 = new Float32Array(N), aV1 = new Float32Array(N);
+      const atlasW  = ATLAS_COLS * EX_SIZE;
+      const atlasH  = ATLAS_ROWS * EX_SIZE;
+      const texPadU = 1.5 / atlasW;
+      const texPadV = 1.5 / atlasH;
+
+      const tileAngleJitter = new Float32Array(N);
+      const tileSpeedJitter = new Float32Array(N);
+
+      for (let i = 0; i < N; i++) {
+        const leaf = LEAVES[i];
+        const c = leaf[0], r = leaf[1], d = leaf[2], tid = leaf[3];
+        tileCol[i]   = c;
+        tileRow[i]   = r;
+        tileDepth[i] = d;
+        tileTid[i]   = tid;
+
+        const scale = 1 << d;
+        const cw = BASE_CW / scale;
+        const ch = BASE_CH / scale;
+        const x0 = c * cw;
+        const y0 = r * ch;
+        const x1 = x0 + cw;
+        const y1 = y0 + ch;
+
+        normCx[i] = (x0 + x1) * 0.5 / IMG_W;
+        normCy[i] = (y0 + y1) * 0.5 / IMG_H;
+        normW[i]  = cw / IMG_W;
+        normH[i]  = ch / IMG_H;
+
+        mU0[i] = x0 / IMG_W;
+        mV0[i] = y0 / IMG_H;
+        mU1[i] = x1 / IMG_W;
+        mV1[i] = y1 / IMG_H;
+
+        const ac = tid % ATLAS_COLS;
+        const ar = (tid / ATLAS_COLS) | 0;
+        aU0[i] = (ac * EX_SIZE) / atlasW + texPadU;
+        aV0[i] = (ar * EX_SIZE) / atlasH + texPadV;
+        aU1[i] = ((ac + 1) * EX_SIZE) / atlasW - texPadU;
+        aV1[i] = ((ar + 1) * EX_SIZE) / atlasH - texPadV;
+
+        const h1 = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+        const f1 = h1 - Math.floor(h1);
+        const h2 = Math.sin(i * 39.3468 + 11.135) * 24634.6345;
+        const f2 = h2 - Math.floor(h2);
+        tileAngleJitter[i] = (f1 - 0.5) * 0.28;
+        tileSpeedJitter[i] = 0.88 + f2 * 0.30;
+      }
+
+      const homeX  = new Float32Array(N);
+      const homeY  = new Float32Array(N);
+      const homeW  = new Float32Array(N);
+      const homeH  = new Float32Array(N);
+      const curX   = new Float32Array(N);
+      const curY   = new Float32Array(N);
+      const velX   = new Float32Array(N);
+      const velY   = new Float32Array(N);
+      const curS   = new Float32Array(N);
+      const velS   = new Float32Array(N);
+      const curA   = new Float32Array(N);
+      const curMix = new Float32Array(N);
+
+      const scatX     = new Float32Array(N);
+      const scatY     = new Float32Array(N);
+      const scatDelay = new Float32Array(N);
+
+      const normalOrder = new Int32Array(N);
+      const liftedOrder = new Int32Array(N);
+      const liftedKeys  = new Float32Array(N);
+
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      let dpr   = Math.min(window.devicePixelRatio || 1, 2);
+      let stageX = 0, stageY = 0, stageW = 0, stageH = 0;
+
+      let mode = 'browse';
+      let modeElapsed = 0;
+      let pointerX = -9999, pointerY = -9999;
+      let pointerActive = false;
+      let isTouchDevice = false;
+      let hoveredIdx = -1;
+      let heroIdx = -1;
+      let heroScrim = 0;
+
+      let heroX = 0, heroY = 0, heroVx = 0, heroVy = 0;
+      let heroSize = 64, heroVs = 0;
+      let heroTargetX = 0, heroTargetY = 0, heroTargetSize = 500;
+      let heroOriginSize = 64;
+      let heroDisplayTid = -1;
+
+      function updateHeroTarget() {
+        const marginTop = 28;
+        const marginBottom = 64;
+        const marginSide = 28;
+        const maxW = Math.max(160, viewW - marginSide * 2);
+        const maxH = Math.max(160, viewH - marginTop - marginBottom);
+        heroTargetSize = Math.min(maxW, maxH) * 0.94;
+        heroTargetX = viewW * 0.5;
+        heroTargetY = marginTop + maxH * 0.5;
+      }
+
+      let bgRGB = [0.955, 0.948, 0.935];
+      function readThemeBg() {
+        const style = getComputedStyle(document.body);
+        const bg = style.backgroundColor;
+        const m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (m) {
+          const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+          if (a > 0.05) {
+            bgRGB = [parseInt(m[1], 10) / 255, parseInt(m[2], 10) / 255, parseInt(m[3], 10) / 255];
+            return;
+          }
+        }
+        const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        bgRGB = isDark ? [0.082, 0.086, 0.098] : [0.955, 0.948, 0.935];
+      }
+      if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+          readThemeBg();
+          wake();
+        });
+      }
+
+      // === WEBGL RENDERER ===
+      let gl = null;
+      let useWebGL = false;
+      let progTiles = null, progSolid = null, progHero = null;
+      let texMosaic = null, texAtlas = null;
+      let vboTiles = null, vboQuad = null;
+
+      const FLOATS_PER_VERT = 9;
+      const tileVertData = new Float32Array(N * 6 * FLOATS_PER_VERT);
+
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.error('Shader error:', gl.getShaderInfoLog(s));
+          return null;
+        }
+        return s;
+      }
+
+      function linkProgram(vsSrc, fsSrc) {
+        const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+        const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return null;
+        const p = gl.createProgram();
+        gl.attachShader(p, vs);
+        gl.attachShader(p, fs);
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          console.error('Link error:', gl.getProgramInfoLog(p));
+          return null;
+        }
+        return p;
+      }
+
+      function initWebGL() {
+        try {
+          gl = glCanvas.getContext('webgl', {
+            alpha: false,
+            antialias: true,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: false,
+          });
+        } catch (e) {
+          gl = null;
+        }
+        if (!gl) return false;
+
+        const solidVS = `
+          attribute vec2 aPos;
+          attribute vec2 aUV;
+          uniform vec2 uRes;
+          varying vec2 vUV;
+          void main() {
+            vUV = aUV;
+            vec2 ndc = vec2((aPos.x / uRes.x) * 2.0 - 1.0, 1.0 - (aPos.y / uRes.y) * 2.0);
+            gl_Position = vec4(ndc, 0.0, 1.0);
+          }
+        `;
+        const solidFS = `
+          precision mediump float;
+          uniform vec4 uColor;
+          uniform float uMode;
+          uniform vec2 uBoxHalf;
+          uniform float uBlur;
+          varying vec2 vUV;
+          void main() {
+            if (uMode < 0.5) {
+              gl_FragColor = uColor;
+            } else if (uMode < 1.5) {
+              vec2 p = (vUV - 0.5) * 2.0 * (uBoxHalf + uBlur);
+              vec2 d = abs(p) - uBoxHalf;
+              float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+              float shadow = exp(-max(dist, 0.0) * max(dist, 0.0) / (uBlur * uBlur * 0.42));
+              float edgeFade = smoothstep(uBlur, uBlur * 0.15, dist);
+              gl_FragColor = vec4(uColor.rgb, uColor.a * shadow * edgeFade);
+            } else {
+              float bw = uBlur;
+              float edge = step(bw, vUV.x) * step(bw, 1.0 - vUV.x) * step(bw, vUV.y) * step(bw, 1.0 - vUV.y);
+              gl_FragColor = vec4(uColor.rgb, uColor.a * (1.0 - edge));
+            }
+          }
+        `;
+        progSolid = linkProgram(solidVS, solidFS);
+
+        const tileVS = `
+          attribute vec2 aPos;
+          attribute vec2 aUVM;
+          attribute vec2 aUVA;
+          attribute float aMix;
+          attribute float aAlpha;
+          attribute float aExtra;
+          uniform vec2 uRes;
+          varying vec2 vUVM;
+          varying vec2 vUVA;
+          varying float vMix;
+          varying float vAlpha;
+          varying float vExtra;
+          void main() {
+            vUVM = aUVM;
+            vUVA = aUVA;
+            vMix = aMix;
+            vAlpha = aAlpha;
+            vExtra = aExtra;
+            vec2 ndc = vec2((aPos.x / uRes.x) * 2.0 - 1.0, 1.0 - (aPos.y / uRes.y) * 2.0);
+            gl_Position = vec4(ndc, 0.0, 1.0);
+          }
+        `;
+        const tileFS = `
+          precision mediump float;
+          uniform sampler2D uTexMosaic;
+          uniform sampler2D uTexAtlas;
+          varying vec2 vUVM;
+          varying vec2 vUVA;
+          varying float vMix;
+          varying float vAlpha;
+          varying float vExtra;
+          void main() {
+            vec4 cM = texture2D(uTexMosaic, vUVM);
+            vec3 rgb = cM.rgb;
+            float a = 1.0;
+            if (vMix > 0.005) {
+              vec4 cA = texture2D(uTexAtlas, vUVA);
+              rgb = mix(cM.rgb, cA.rgb, vMix);
+              a = mix(1.0, cA.a, vMix);
+            }
+            rgb = mix(rgb, min(rgb * 1.025 + 0.008, 1.0), vExtra);
+            gl_FragColor = vec4(rgb, a * vAlpha);
+          }
+        `;
+        progTiles = linkProgram(tileVS, tileFS);
+
+        const heroVS = `
+          attribute vec2 aPos;
+          attribute vec2 aUV;
+          uniform vec2 uRes;
+          varying vec2 vUV;
+          void main() {
+            vUV = aUV;
+            vec2 ndc = vec2((aPos.x / uRes.x) * 2.0 - 1.0, 1.0 - (aPos.y / uRes.y) * 2.0);
+            gl_Position = vec4(ndc, 0.0, 1.0);
+          }
+        `;
+        const heroFS = `
+          precision highp float;
+          uniform sampler2D uTexAtlas;
+          uniform sampler2D uTexMosaic;
+          uniform vec2 uAtlasSize;
+          uniform vec4 uCellBounds;
+          uniform vec4 uMosaicBounds;
+          uniform float uMix;
+          uniform float uAlpha;
+          varying vec2 vUV;
+
+          vec4 cubicWeights(float x) {
+            float x2 = x * x;
+            float x3 = x2 * x;
+            vec4 w;
+            w.x = -0.5 * x3 + x2 - 0.5 * x;
+            w.y =  1.5 * x3 - 2.5 * x2 + 1.0;
+            w.z = -1.5 * x3 + 2.0 * x2 + 0.5 * x;
+            w.w =  0.5 * x3 - 0.5 * x2;
+            return w;
+          }
+
+          vec4 sampleBicubicAtlas(vec2 localUV) {
+            vec2 cellMin = uCellBounds.xy;
+            vec2 cellMax = uCellBounds.zw;
+            vec2 uv = mix(cellMin, cellMax, localUV);
+            vec2 texCoord = uv * uAtlasSize - 0.5;
+            vec2 f = fract(texCoord);
+            vec2 base = floor(texCoord) + 0.5;
+
+            vec4 wx = cubicWeights(f.x);
+            vec4 wy = cubicWeights(f.y);
+
+            vec2 invSize = 1.0 / uAtlasSize;
+            vec2 clampMin = cellMin + invSize * 0.5;
+            vec2 clampMax = cellMax - invSize * 0.5;
+
+            vec4 sum = vec4(0.0);
+            for (int j = -1; j <= 2; j++) {
+              float wj = (j == -1) ? wy.x : (j == 0 ? wy.y : (j == 1 ? wy.z : wy.w));
+              vec4 rowSum = vec4(0.0);
+              for (int i = -1; i <= 2; i++) {
+                float wi = (i == -1) ? wx.x : (i == 0 ? wx.y : (i == 1 ? wx.z : wx.w));
+                vec2 sUV = clamp((base + vec2(float(i), float(j))) * invSize, clampMin, clampMax);
+                rowSum += texture2D(uTexAtlas, sUV) * wi;
+              }
+              sum += rowSum * wj;
+            }
+            return clamp(sum, 0.0, 1.0);
+          }
+
+          void main() {
+            vec2 mUV = mix(uMosaicBounds.xy, uMosaicBounds.zw, vUV);
+            vec4 cM = vec4(texture2D(uTexMosaic, mUV).rgb, 1.0);
+            vec4 cA = sampleBicubicAtlas(vUV);
+            vec4 col = mix(cM, cA, uMix);
+            gl_FragColor = vec4(col.rgb, col.a * uAlpha);
+          }
+        `;
+        progHero = linkProgram(heroVS, heroFS);
+
+        if (!progSolid || !progTiles || !progHero) return false;
+
+        vboTiles = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboTiles);
+        gl.bufferData(gl.ARRAY_BUFFER, tileVertData.byteLength, gl.DYNAMIC_DRAW);
+
+        vboQuad = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboQuad);
+        gl.bufferData(gl.ARRAY_BUFFER, 24 * 4, gl.DYNAMIC_DRAW);
+
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        return true;
+      }
+
+      function createTexture(imgEl) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgEl);
+        return tex;
+      }
+
+      const quadBuf = new Float32Array(24);
+      function drawSolidQuad(x0, y0, x1, y1, r, g, b, a, drawMode, halfW, halfH, blur) {
+        quadBuf[0]  = x0; quadBuf[1]  = y0; quadBuf[2]  = 0; quadBuf[3]  = 0;
+        quadBuf[4]  = x1; quadBuf[5]  = y0; quadBuf[6]  = 1; quadBuf[7]  = 0;
+        quadBuf[8]  = x0; quadBuf[9]  = y1; quadBuf[10] = 0; quadBuf[11] = 1;
+        quadBuf[12] = x1; quadBuf[13] = y0; quadBuf[14] = 1; quadBuf[15] = 0;
+        quadBuf[16] = x1; quadBuf[17] = y1; quadBuf[18] = 1; quadBuf[19] = 1;
+        quadBuf[20] = x0; quadBuf[21] = y1; quadBuf[22] = 0; quadBuf[23] = 1;
+
+        gl.useProgram(progSolid);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboQuad);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, quadBuf);
+
+        const locPos = gl.getAttribLocation(progSolid, 'aPos');
+        const locUV  = gl.getAttribLocation(progSolid, 'aUV');
+        gl.enableVertexAttribArray(locPos);
+        gl.enableVertexAttribArray(locUV);
+        gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 16, 0);
+        gl.vertexAttribPointer(locUV,  2, gl.FLOAT, false, 16, 8);
+
+        gl.uniform2f(gl.getUniformLocation(progSolid, 'uRes'), viewW, viewH);
+        gl.uniform4f(gl.getUniformLocation(progSolid, 'uColor'), r, g, b, a);
+        gl.uniform1f(gl.getUniformLocation(progSolid, 'uMode'), drawMode);
+        gl.uniform2f(gl.getUniformLocation(progSolid, 'uBoxHalf'), halfW || 1, halfH || 1);
+        gl.uniform1f(gl.getUniformLocation(progSolid, 'uBlur'), blur || 1);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      function drawHeroQuad(cx, cy, sz, tid, originTileIdx, mixAmt, alpha) {
+        const half = sz * 0.5;
+        const x0 = cx - half, y0 = cy - half, x1 = cx + half, y1 = cy + half;
+
+        quadBuf[0]  = x0; quadBuf[1]  = y0; quadBuf[2]  = 0; quadBuf[3]  = 0;
+        quadBuf[4]  = x1; quadBuf[5]  = y0; quadBuf[6]  = 1; quadBuf[7]  = 0;
+        quadBuf[8]  = x0; quadBuf[9]  = y1; quadBuf[10] = 0; quadBuf[11] = 1;
+        quadBuf[12] = x1; quadBuf[13] = y0; quadBuf[14] = 1; quadBuf[15] = 0;
+        quadBuf[16] = x1; quadBuf[17] = y1; quadBuf[18] = 1; quadBuf[19] = 1;
+        quadBuf[20] = x0; quadBuf[21] = y1; quadBuf[22] = 0; quadBuf[23] = 1;
+
+        gl.useProgram(progHero);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboQuad);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, quadBuf);
+
+        const locPos = gl.getAttribLocation(progHero, 'aPos');
+        const locUV  = gl.getAttribLocation(progHero, 'aUV');
+        gl.enableVertexAttribArray(locPos);
+        gl.enableVertexAttribArray(locUV);
+        gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 16, 0);
+        gl.vertexAttribPointer(locUV,  2, gl.FLOAT, false, 16, 8);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texMosaic);
+        gl.uniform1i(gl.getUniformLocation(progHero, 'uTexMosaic'), 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texAtlas);
+        gl.uniform1i(gl.getUniformLocation(progHero, 'uTexAtlas'), 1);
+
+        const ac = tid % ATLAS_COLS;
+        const ar = (tid / ATLAS_COLS) | 0;
+        const u0 = (ac * EX_SIZE) / atlasW + texPadU;
+        const v0 = (ar * EX_SIZE) / atlasH + texPadV;
+        const u1 = ((ac + 1) * EX_SIZE) / atlasW - texPadU;
+        const v1 = ((ar + 1) * EX_SIZE) / atlasH - texPadV;
+
+        gl.uniform2f(gl.getUniformLocation(progHero, 'uRes'), viewW, viewH);
+        gl.uniform2f(gl.getUniformLocation(progHero, 'uAtlasSize'), atlasW, atlasH);
+        gl.uniform4f(gl.getUniformLocation(progHero, 'uCellBounds'), u0, v0, u1, v1);
+        gl.uniform4f(
+          gl.getUniformLocation(progHero, 'uMosaicBounds'),
+          mU0[originTileIdx], mV0[originTileIdx], mU1[originTileIdx], mV1[originTileIdx]
+        );
+        gl.uniform1f(gl.getUniformLocation(progHero, 'uMix'), mixAmt);
+        gl.uniform1f(gl.getUniformLocation(progHero, 'uAlpha'), alpha);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      function drawRestingMosaicGL() {
+        let o = 0;
+        const x0 = stageX, y0 = stageY, x1 = stageX + stageW, y1 = stageY + stageH;
+        const verts = [
+          [x0, y0, 0, 0], [x1, y0, 1, 0], [x0, y1, 0, 1],
+          [x1, y0, 1, 0], [x1, y1, 1, 1], [x0, y1, 0, 1],
+        ];
+        for (let k = 0; k < 6; k++) {
+          tileVertData[o++] = verts[k][0];
+          tileVertData[o++] = verts[k][1];
+          tileVertData[o++] = verts[k][2];
+          tileVertData[o++] = verts[k][3];
+          tileVertData[o++] = 0;
+          tileVertData[o++] = 0;
+          tileVertData[o++] = 0;
+          tileVertData[o++] = 1;
+          tileVertData[o++] = 0;
+        }
+        bindTileProgramAndDraw(6);
+      }
+
+      function bindTileProgramAndDraw(vertCount) {
+        gl.useProgram(progTiles);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vboTiles);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, tileVertData.subarray(0, vertCount * FLOATS_PER_VERT));
+
+        const stride = FLOATS_PER_VERT * 4;
+        const pPos   = gl.getAttribLocation(progTiles, 'aPos');
+        const pUVM   = gl.getAttribLocation(progTiles, 'aUVM');
+        const pUVA   = gl.getAttribLocation(progTiles, 'aUVA');
+        const pMix   = gl.getAttribLocation(progTiles, 'aMix');
+        const pAlpha = gl.getAttribLocation(progTiles, 'aAlpha');
+        const pExtra = gl.getAttribLocation(progTiles, 'aExtra');
+
+        gl.enableVertexAttribArray(pPos);
+        gl.enableVertexAttribArray(pUVM);
+        gl.enableVertexAttribArray(pUVA);
+        gl.enableVertexAttribArray(pMix);
+        gl.enableVertexAttribArray(pAlpha);
+        gl.enableVertexAttribArray(pExtra);
+
+        gl.vertexAttribPointer(pPos,   2, gl.FLOAT, false, stride, 0);
+        gl.vertexAttribPointer(pUVM,   2, gl.FLOAT, false, stride, 8);
+        gl.vertexAttribPointer(pUVA,   2, gl.FLOAT, false, stride, 16);
+        gl.vertexAttribPointer(pMix,   1, gl.FLOAT, false, stride, 24);
+        gl.vertexAttribPointer(pAlpha, 1, gl.FLOAT, false, stride, 28);
+        gl.vertexAttribPointer(pExtra, 1, gl.FLOAT, false, stride, 32);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texMosaic);
+        gl.uniform1i(gl.getUniformLocation(progTiles, 'uTexMosaic'), 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texAtlas);
+        gl.uniform1i(gl.getUniformLocation(progTiles, 'uTexAtlas'), 1);
+
+        gl.uniform2f(gl.getUniformLocation(progTiles, 'uRes'), viewW, viewH);
+        gl.drawArrays(gl.TRIANGLES, 0, vertCount);
+      }
+
+      // === 2D CANVAS FALLBACK ===
+      let fbCtx = null;
+      function render2DFallback(isFullyAtRest, normalCount, liftedCount) {
+        if (!fbCtx) fbCtx = fbCanvas.getContext('2d');
+        const ctx = fbCtx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const r = Math.round((bgRGB[0] + (1 - bgRGB[0]) * heroScrim) * 255);
+        const g = Math.round((bgRGB[1] + (1 - bgRGB[1]) * heroScrim) * 255);
+        const b = Math.round((bgRGB[2] + (1 - bgRGB[2]) * heroScrim) * 255);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        if (heroScrim < 0.99) {
+          ctx.save();
+          ctx.globalAlpha = 1 - heroScrim;
+          ctx.shadowColor = 'rgba(0,0,0,0.12)';
+          ctx.shadowBlur = 28;
+          ctx.shadowOffsetY = 8;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(stageX, stageY, stageW, stageH);
+          ctx.restore();
+        }
+
+        if (isFullyAtRest && !config.showGrid) {
+          ctx.drawImage(imgMosaicEl, stageX, stageY, stageW, stageH);
+        } else {
+          const nw = imgMosaicEl.naturalWidth;
+          const nh = imgMosaicEl.naturalHeight;
+          const drawTile2D = (i) => {
+            const a = curA[i];
+            if (a <= 0.01) return;
+            const s = curS[i];
+            const w = homeW[i] * s;
+            const h = homeH[i] * s;
+            const x = curX[i] - w * 0.5;
+            const y = curY[i] - h * 0.5;
+            ctx.globalAlpha = a;
+            if (curMix[i] > 0.5) {
+              const tid = tileTid[i];
+              const ac = tid % ATLAS_COLS;
+              const ar = (tid / ATLAS_COLS) | 0;
+              ctx.drawImage(imgAtlasEl, ac * EX_SIZE, ar * EX_SIZE, EX_SIZE, EX_SIZE, x, y, w, h);
+            } else {
+              ctx.drawImage(imgMosaicEl, mU0[i] * nw, mV0[i] * nh, normW[i] * nw, normH[i] * nh, x, y, w, h);
+            }
+          };
+          for (let k = 0; k < normalCount; k++) drawTile2D(normalOrder[k]);
+          for (let k = 0; k < liftedCount; k++) drawTile2D(liftedOrder[k]);
+          ctx.globalAlpha = 1;
+        }
+
+        if (heroIdx >= 0 && mode !== 'browse') {
+          const tid = heroDisplayTid >= 0 ? heroDisplayTid : tileTid[heroIdx];
+          const ac = tid % ATLAS_COLS;
+          const ar = (tid / ATLAS_COLS) | 0;
+          const half = heroSize * 0.5;
+          ctx.drawImage(
+            imgAtlasEl,
+            ac * EX_SIZE, ar * EX_SIZE, EX_SIZE, EX_SIZE,
+            heroX - half, heroY - half, heroSize, heroSize
+          );
+        }
+        ctx.restore();
+      }
+
+      function computeLayout(snapSprings) {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        dpr   = Math.min(window.devicePixelRatio || 1, 2);
+
+        const padTop = 22;
+        const padBottom = 56;
+        const padSide = 22;
+        const availW = Math.max(120, viewW - padSide * 2);
+        const availH = Math.max(160, viewH - padTop - padBottom);
+        const imgAspect = IMG_W / IMG_H;
+
+        if (availW / availH > imgAspect) {
+          stageH = availH;
+          stageW = stageH * imgAspect;
+        } else {
+          stageW = availW;
+          stageH = stageW / imgAspect;
+        }
+
+        stageX = (viewW - stageW) * 0.5;
+        stageY = padTop + (availH - stageH) * 0.5;
+
+        for (let i = 0; i < N; i++) {
+          homeX[i] = stageX + normCx[i] * stageW;
+          homeY[i] = stageY + normCy[i] * stageH;
+          homeW[i] = normW[i] * stageW;
+          homeH[i] = normH[i] * stageH;
+          if (snapSprings) {
+            curX[i] = homeX[i];
+            curY[i] = homeY[i];
+            velX[i] = 0;
+            velY[i] = 0;
+            curS[i] = 1.0;
+            velS[i] = 0;
+            curA[i] = 1.0;
+            curMix[i] = 0.0;
+          }
+        }
+
+        if (useWebGL) {
+          glCanvas.width  = Math.round(viewW * dpr);
+          glCanvas.height = Math.round(viewH * dpr);
+          gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+        } else {
+          fbCanvas.width  = Math.round(viewW * dpr);
+          fbCanvas.height = Math.round(viewH * dpr);
+        }
+
+        if (mode === 'expanded' || mode === 'expanding') {
+          updateHeroTarget();
+        }
+        wake();
+      }
+
+      function hitTestTile(px, py) {
+        let bestIdx = -1;
+        let bestScore = -1;
+        for (let i = 0; i < N; i++) {
+          if (curA[i] < 0.2) continue;
+          const hw = homeW[i] * curS[i] * 0.52;
+          const hh = homeH[i] * curS[i] * 0.52;
+          const dx = px - curX[i];
+          const dy = py - curY[i];
+          if (Math.abs(dx) <= hw && Math.abs(dy) <= hh) {
+            const distNorm = Math.hypot(dx / hw, dy / hh);
+            const score = curS[i] * 2.0 - distNorm;
+            if (score > bestScore) {
+              bestScore = score;
+              bestIdx = i;
+            }
+          }
+        }
+        return bestIdx;
+      }
+
+      let lastCaptionKey = '';
+      function updateCaption() {
+        if (mode === 'expanding' || mode === 'expanded') {
+          const tid = heroDisplayTid >= 0 ? heroDisplayTid : tileTid[heroIdx];
+          const t = TEMPLATES[tid];
+          const pxSz = DEPTH_PX[tileDepth[heroIdx]];
+          const key = `exp:${tid}:${heroIdx}`;
+          if (key !== lastCaptionKey) {
+            lastCaptionKey = key;
+            captionPrimary.textContent = t.name;
+            captionSec.textContent = t.category === 'Artist Signature'
+              ? 'Artist Signature · Click anywhere to return'
+              : `${t.category} · ${pxSz}px tile · ${t.count}× in portrait · Click to return`;
+          }
+          captionBar.classList.add('exhibition-mode');
+          controlsBtn.classList.add('exhibition-mode');
+          cursorEl.classList.add('mode-expanded');
+          return;
+        }
+
+        captionBar.classList.remove('exhibition-mode');
+        controlsBtn.classList.remove('exhibition-mode');
+        cursorEl.classList.remove('mode-expanded');
+
+        if (hoveredIdx >= 0 && pointerActive) {
+          const tid = tileTid[hoveredIdx];
+          const t = TEMPLATES[tid];
+          const pxSz = DEPTH_PX[tileDepth[hoveredIdx]];
+          const key = `hov:${tid}:${pxSz}`;
+          if (key !== lastCaptionKey) {
+            lastCaptionKey = key;
+            captionPrimary.textContent = t.name;
+            captionSec.textContent = `${pxSz}×${pxSz}px tile · Click to expand`;
+          }
+        } else {
+          if (lastCaptionKey !== 'idle') {
+            lastCaptionKey = 'idle';
+            captionPrimary.textContent = 'Super Iconic · Adobe CS3 Portrait';
+            captionSec.textContent = 'Hover to magnify · Click any icon to expand';
+          }
+        }
+      }
+
+      function expandTile(idx) {
+        if (idx < 0 || idx >= N) return;
+        heroIdx = idx;
+        heroDisplayTid = tileTid[idx];
+        mode = 'expanding';
+        modeElapsed = 0;
+
+        heroX = curX[idx];
+        heroY = curY[idx];
+        heroSize = Math.max(homeW[idx], homeH[idx]) * curS[idx];
+        heroOriginSize = Math.max(homeW[idx], homeH[idx]);
+        heroVx = 0;
+        heroVy = 0;
+        heroVs = 0;
+
+        updateHeroTarget();
+
+        const cx0 = curX[idx];
+        const cy0 = curY[idx];
+        const maxR = Math.hypot(stageW, stageH);
+        const scatterBase = Math.max(viewW, viewH) * 0.56;
+
+        for (let i = 0; i < N; i++) {
+          if (i === idx) continue;
+          let dx = curX[i] - cx0;
+          let dy = curY[i] - cy0;
+          let dist = Math.hypot(dx, dy);
+          if (dist < 1) { dx = 1; dy = 0; dist = 1; }
+          const ang = Math.atan2(dy, dx) + tileAngleJitter[i];
+          const normDist = dist / maxR;
+          const pushDist = scatterBase * (0.55 + 0.65 * normDist) * tileSpeedJitter[i];
+          scatX[i] = homeX[i] + Math.cos(ang) * pushDist;
+          scatY[i] = homeY[i] + Math.sin(ang) * pushDist;
+          scatDelay[i] = normDist * 0.095;
+        }
+
+        closeControlsPanel();
+        updateCaption();
+        wake();
+      }
+
+      function collapseHero() {
+        if (mode !== 'expanding' && mode !== 'expanded') return;
+        mode = 'collapsing';
+        modeElapsed = 0;
+        heroDisplayTid = tileTid[heroIdx];
+        heroTargetX = homeX[heroIdx];
+        heroTargetY = homeY[heroIdx];
+        heroTargetSize = Math.max(homeW[heroIdx], homeH[heroIdx]);
+
+        const cx0 = homeX[heroIdx];
+        const cy0 = homeY[heroIdx];
+        const maxR = Math.hypot(stageW, stageH);
+        for (let i = 0; i < N; i++) {
+          if (i === heroIdx) continue;
+          const dist = Math.hypot(homeX[i] - cx0, homeY[i] - cy0) / maxR;
+          scatDelay[i] = (1.0 - dist) * 0.075;
+        }
+
+        updateCaption();
+        wake();
+      }
+
+      function cycleExpandedIcon(delta) {
+        if (mode !== 'expanded' && mode !== 'expanding') return;
+        const total = TEMPLATES.length;
+        heroDisplayTid = (heroDisplayTid + delta + total) % total;
+        heroVs += 160;
+        updateCaption();
+        wake();
+      }
+
+      let rafId = 0;
+      let lastTime = 0;
+
+      function wake() {
+        if (!rafId) {
+          lastTime = performance.now();
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      function stepPhysics(dt) {
+        const sp = SPRING_PRESETS[config.springKey] || SPRING_PRESETS.elastic;
+        const k = sp.k;
+        const c = sp.c;
+        const subSteps = 2;
+        const h = dt / subSteps;
+
+        modeElapsed += dt;
+
+        if (mode === 'browse') {
+          heroScrim += (0 - heroScrim) * Math.min(1, dt * 12);
+          if (heroScrim < 0.002) heroScrim = 0;
+
+          const sigma = stageW * 0.165 * config.lensRadius;
+          const inv2Sig2 = 1.0 / (2.0 * sigma * sigma);
+          const sigScale = sigma * 0.86;
+          const inv2Scale2 = 1.0 / (2.0 * sigScale * sigScale);
+          const sigSpot = sigma * 0.34;
+          const inv2Spot2 = 1.0 / (2.0 * sigSpot * sigSpot);
+          const cutoff2 = (sigma * 3.15) * (sigma * 3.15);
+          const pwr = config.lensPower;
+          const maxVisualPx = Math.min(stageW * 0.135, 108) * (0.8 + 0.2 * pwr);
+          const SPOT_BOOST = [0.0, 0.12, 0.68, 1.65];
+
+          let maxEnergy = 0;
+
+          for (let i = 0; i < N; i++) {
+            let tx = homeX[i];
+            let ty = homeY[i];
+            let ts = 1.0;
+
+            if (pointerActive) {
+              const dx = homeX[i] - pointerX;
+              const dy = homeY[i] - pointerY;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < cutoff2) {
+                const gPush = Math.exp(-d2 * inv2Sig2);
+                const push = 0.54 * pwr * gPush;
+                tx += dx * push;
+                ty += dy * push;
+
+                const gScale = Math.exp(-d2 * inv2Scale2);
+                const gSpot  = Math.exp(-d2 * inv2Spot2);
+                const d = tileDepth[i];
+                let boost = 0.54 * pwr * gScale + SPOT_BOOST[d] * pwr * gSpot;
+                if (i === hoveredIdx) boost += 0.08 * pwr;
+                ts = 1.0 + boost;
+
+                const maxS = maxVisualPx / Math.max(homeW[i], 1);
+                if (ts > maxS) ts = maxS;
+              }
+            }
+
+            let x = curX[i], y = curY[i], vx = velX[i], vy = velY[i];
+            let s = curS[i], vs = velS[i];
+
+            for (let st = 0; st < subSteps; st++) {
+              const ax = (tx - x) * k - vx * c;
+              const ay = (ty - y) * k - vy * c;
+              vx += ax * h; vy += ay * h;
+              x  += vx * h; y  += vy * h;
+
+              const as = (ts - s) * (k * 1.15) - vs * (c * 1.05);
+              vs += as * h;
+              s  += vs * h;
+            }
+            if (s < 0.2) s = 0.2;
+
+            curX[i] = x; curY[i] = y; velX[i] = vx; velY[i] = vy;
+            curS[i] = s; velS[i] = vs;
+
+            if (curA[i] < 1.0) {
+              curA[i] = Math.min(1.0, curA[i] + dt * 6.0);
+            }
+
+            let targetMix = 0.0;
+            if (config.enhance && s > 1.08) {
+              const d = tileDepth[i];
+              if (d === 0) {
+                targetMix = Math.min(0.85, (s - 1.12) / 0.42);
+              } else {
+                targetMix = Math.min(1.0, (s - 1.08) / 0.48);
+              }
+              if (targetMix < 0) targetMix = 0;
+            }
+            curMix[i] += (targetMix - curMix[i]) * Math.min(1, dt * 14);
+
+            const e = Math.abs(tx - x) + Math.abs(ty - y) + Math.abs(vx) * 0.04 + Math.abs(vy) * 0.04 + Math.abs(ts - s) * 28 + Math.abs(vs) * 1.2 + (1 - curA[i]) * 20;
+            if (e > maxEnergy) maxEnergy = e;
+          }
+
+          if (pointerActive) {
+            const nextHover = hitTestTile(pointerX, pointerY);
+            if (nextHover !== hoveredIdx) {
+              hoveredIdx = nextHover;
+              updateCaption();
+            }
+          } else if (hoveredIdx !== -1) {
+            hoveredIdx = -1;
+            updateCaption();
+          }
+
+          return maxEnergy > 0.06 || pointerActive || heroScrim > 0.001;
+        }
+
+        if (mode === 'expanding' || mode === 'expanded') {
+          heroScrim += (1.0 - heroScrim) * Math.min(1, dt * 8.5);
+          if (heroScrim > 0.998) heroScrim = 1.0;
+
+          const hk = 195, hc = 20.5;
+          for (let st = 0; st < subSteps; st++) {
+            heroVx += ((heroTargetX - heroX) * hk - heroVx * hc) * h;
+            heroVy += ((heroTargetY - heroY) * hk - heroVy * hc) * h;
+            heroVs += ((heroTargetSize - heroSize) * hk - heroVs * hc) * h;
+            heroX += heroVx * h;
+            heroY += heroVy * h;
+            heroSize += heroVs * h;
+          }
+
+          let anyTileVisible = false;
+          const sk = 95, sc = 14.5;
+          for (let i = 0; i < N; i++) {
+            if (i === heroIdx) {
+              curA[i] = 0;
+              continue;
+            }
+            if (modeElapsed < scatDelay[i]) {
+              anyTileVisible = true;
+              continue;
+            }
+            const tLocal = modeElapsed - scatDelay[i];
+            if (curA[i] > 0.004) {
+              anyTileVisible = true;
+              let x = curX[i], y = curY[i], vx = velX[i], vy = velY[i];
+              for (let st = 0; st < subSteps; st++) {
+                vx += ((scatX[i] - x) * sk - vx * sc) * h;
+                vy += ((scatY[i] - y) * sk - vy * sc) * h;
+                x += vx * h;
+                y += vy * h;
+              }
+              curX[i] = x; curY[i] = y; velX[i] = vx; velY[i] = vy;
+              curS[i] += (0.45 - curS[i]) * Math.min(1, dt * 6.5);
+              curA[i] = Math.max(0, 1.0 - tLocal * 3.6);
+            }
+          }
+
+          const heroErr = Math.abs(heroTargetX - heroX) + Math.abs(heroTargetY - heroY) +
+                          Math.abs(heroTargetSize - heroSize) + Math.abs(heroVx) * 0.04 +
+                          Math.abs(heroVy) * 0.04 + Math.abs(heroVs) * 0.04;
+
+          if (mode === 'expanding' && heroErr < 1.5 && !anyTileVisible) {
+            mode = 'expanded';
+            updateCaption();
+          }
+          return anyTileVisible || heroErr > 0.08 || heroScrim < 0.999;
+        }
+
+        if (mode === 'collapsing') {
+          heroScrim += (0.0 - heroScrim) * Math.min(1, dt * 7.5);
+          if (heroScrim < 0.002) heroScrim = 0;
+
+          const hk = 225, hc = 22.0;
+          for (let st = 0; st < subSteps; st++) {
+            heroVx += ((heroTargetX - heroX) * hk - heroVx * hc) * h;
+            heroVy += ((heroTargetY - heroY) * hk - heroVy * hc) * h;
+            heroVs += ((heroTargetSize - heroSize) * hk - heroVs * hc) * h;
+            heroX += heroVx * h;
+            heroY += heroVy * h;
+            heroSize += heroVs * h;
+          }
+
+          let maxTileErr = 0;
+          const rk = sp.k * 0.95;
+          const rc = sp.c * 0.96;
+          for (let i = 0; i < N; i++) {
+            if (i === heroIdx) {
+              curX[i] = homeX[i];
+              curY[i] = homeY[i];
+              curS[i] = 1.0;
+              curA[i] = 0;
+              continue;
+            }
+            if (modeElapsed < scatDelay[i]) {
+              maxTileErr = 999;
+              continue;
+            }
+            const tLocal = modeElapsed - scatDelay[i];
+            curA[i] = Math.min(1.0, tLocal * 4.4);
+            let x = curX[i], y = curY[i], vx = velX[i], vy = velY[i];
+            let s = curS[i], vs = velS[i];
+            for (let st = 0; st < subSteps; st++) {
+              vx += ((homeX[i] - x) * rk - vx * rc) * h;
+              vy += ((homeY[i] - y) * rk - vy * rc) * h;
+              x += vx * h; y += vy * h;
+              vs += ((1.0 - s) * rk - vs * rc) * h;
+              s += vs * h;
+            }
+            curX[i] = x; curY[i] = y; velX[i] = vx; velY[i] = vy;
+            curS[i] = Math.max(0.2, s); velS[i] = vs;
+            curMix[i] *= Math.max(0, 1 - dt * 10);
+
+            const e = Math.abs(homeX[i] - x) + Math.abs(homeY[i] - y) + Math.abs(vx) * 0.03 + Math.abs(vy) * 0.03;
+            if (e > maxTileErr) maxTileErr = e;
+          }
+
+          const heroErr = Math.abs(heroTargetX - heroX) + Math.abs(heroTargetY - heroY) +
+                          Math.abs(heroTargetSize - heroSize) + Math.abs(heroVs) * 0.03;
+
+          if (heroErr < 1.2 && maxTileErr < 12.0) {
+            curX[heroIdx] = homeX[heroIdx];
+            curY[heroIdx] = homeY[heroIdx];
+            velX[heroIdx] = 0;
+            velY[heroIdx] = 0;
+            curS[heroIdx] = 1.0;
+            velS[heroIdx] = 0;
+            curA[heroIdx] = 1.0;
+            curMix[heroIdx] = 0.0;
+            heroIdx = -1;
+            heroDisplayTid = -1;
+            mode = 'browse';
+            updateCaption();
+          }
+          return true;
+        }
+
+        return false;
+      }
+
+      function sortLifted(count) {
+        for (let i = 1; i < count; i++) {
+          const idx = liftedOrder[i];
+          const key = liftedKeys[i];
+          let j = i - 1;
+          while (j >= 0 && liftedKeys[j] > key) {
+            liftedOrder[j + 1] = liftedOrder[j];
+            liftedKeys[j + 1]  = liftedKeys[j];
+            j--;
+          }
+          liftedOrder[j + 1] = idx;
+          liftedKeys[j + 1]  = key;
+        }
+      }
+
+      function pushTileQuad(i, outOffset) {
+        const s = curS[i];
+        const hw = homeW[i] * s * 0.5 + 0.2;
+        const hh = homeH[i] * s * 0.5 + 0.2;
+        const cx = curX[i];
+        const cy = curY[i];
+        const x0 = cx - hw, y0 = cy - hh, x1 = cx + hw, y1 = cy + hh;
+
+        const u0m = mU0[i], v0m = mV0[i], u1m = mU1[i], v1m = mV1[i];
+        const u0a = aU0[i], v0a = aV0[i], u1a = aU1[i], v1a = aV1[i];
+        const mx  = curMix[i];
+        const al  = curA[i];
+        const ex  = (mode === 'browse' && i === hoveredIdx) ? 1.0 : 0.0;
+
+        let o = outOffset;
+        tileVertData[o++]=x0; tileVertData[o++]=y0; tileVertData[o++]=u0m; tileVertData[o++]=v0m; tileVertData[o++]=u0a; tileVertData[o++]=v0a; tileVertData[o++]=mx; tileVertData[o++]=al; tileVertData[o++]=ex;
+        tileVertData[o++]=x1; tileVertData[o++]=y0; tileVertData[o++]=u1m; tileVertData[o++]=v0m; tileVertData[o++]=u1a; tileVertData[o++]=v0a; tileVertData[o++]=mx; tileVertData[o++]=al; tileVertData[o++]=ex;
+        tileVertData[o++]=x0; tileVertData[o++]=y1; tileVertData[o++]=u0m; tileVertData[o++]=v1m; tileVertData[o++]=u0a; tileVertData[o++]=v1a; tileVertData[o++]=mx; tileVertData[o++]=al; tileVertData[o++]=ex;
+        tileVertData[o++]=x1; tileVertData[o++]=y0; tileVertData[o++]=u1m; tileVertData[o++]=v0m; tileVertData[o++]=u1a; tileVertData[o++]=v0a; tileVertData[o++]=mx; tileVertData[o++]=al; tileVertData[o++]=ex;
+        tileVertData[o++]=x1; tileVertData[o++]=y1; tileVertData[o++]=u1m; tileVertData[o++]=v1m; tileVertData[o++]=u1a; tileVertData[o++]=v1a; tileVertData[o++]=mx; tileVertData[o++]=al; tileVertData[o++]=ex;
+        tileVertData[o++]=x0; tileVertData[o++]=y1; tileVertData[o++]=u0m; tileVertData[o++]=v1m; tileVertData[o++]=u0a; tileVertData[o++]=v1a; tileVertData[o++]=mx; tileVertData[o++]=al; tileVertData[o++]=ex;
+        return o;
+      }
+
+      function render(keepRunning) {
+        const isFullyAtRest = (mode === 'browse' && !keepRunning && !pointerActive && heroScrim < 0.001);
+
+        let normalCount = 0;
+        let liftedCount = 0;
+        if (!isFullyAtRest || config.showGrid) {
+          for (let i = 0; i < N; i++) {
+            if (curA[i] <= 0.004) continue;
+            const s = curS[i];
+            if (s > 1.04 || i === hoveredIdx) {
+              liftedOrder[liftedCount] = i;
+              const visualSz = homeW[i] * s;
+              liftedKeys[liftedCount] = s * 100.0 - homeW[i] * 0.25 + (i === hoveredIdx ? 5000.0 : 0.0) + visualSz * 0.05;
+              liftedCount++;
+            } else {
+              normalOrder[normalCount++] = i;
+            }
+          }
+          if (liftedCount > 1) sortLifted(liftedCount);
+        }
+
+        if (!useWebGL) {
+          render2DFallback(isFullyAtRest, normalCount, liftedCount);
+          return;
+        }
+
+        const cr = bgRGB[0] + (1.0 - bgRGB[0]) * heroScrim;
+        const cg = bgRGB[1] + (1.0 - bgRGB[1]) * heroScrim;
+        const cb = bgRGB[2] + (1.0 - bgRGB[2]) * heroScrim;
+        gl.clearColor(cr, cg, cb, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        const posterBgAlpha = 1.0 - heroScrim;
+        if (posterBgAlpha > 0.01) {
+          const sBlur = 26;
+          drawSolidQuad(
+            stageX - sBlur, stageY - sBlur + 8,
+            stageX + stageW + sBlur, stageY + stageH + sBlur + 8,
+            0.0, 0.0, 0.0, 0.12 * posterBgAlpha,
+            1.0, stageW * 0.5, stageH * 0.5, sBlur
+          );
+          drawSolidQuad(stageX, stageY, stageX + stageW, stageY + stageH, 1.0, 1.0, 1.0, posterBgAlpha, 0.0);
+        }
+
+        if (isFullyAtRest && !config.showGrid) {
+          drawRestingMosaicGL();
+        } else {
+          let out = 0;
+          for (let k = 0; k < normalCount; k++) {
+            out = pushTileQuad(normalOrder[k], out);
+          }
+          if (normalCount > 0) {
+            bindTileProgramAndDraw(normalCount * 6);
+          }
+
+          if (liftedCount > 0) {
+            const topIsHovered = (mode === 'browse' && hoveredIdx >= 0 && liftedOrder[liftedCount - 1] === hoveredIdx && curS[hoveredIdx] > 1.12);
+            const batchCount = topIsHovered ? liftedCount - 1 : liftedCount;
+            if (batchCount > 0) {
+              let outL = 0;
+              for (let k = 0; k < batchCount; k++) {
+                outL = pushTileQuad(liftedOrder[k], outL);
+              }
+              bindTileProgramAndDraw(batchCount * 6);
+            }
+            if (topIsHovered) {
+              const hi = hoveredIdx;
+              const hw = homeW[hi] * curS[hi] * 0.44;
+              const hh = homeH[hi] * curS[hi] * 0.44;
+              const sb = Math.min(18, hw * 0.42);
+              drawSolidQuad(
+                curX[hi] - hw - sb, curY[hi] - hh - sb + 3,
+                curX[hi] + hw + sb, curY[hi] + hh + sb + 3,
+                0.0, 0.0, 0.0, 0.16 * curA[hi],
+                1.0, hw, hh, sb
+              );
+              pushTileQuad(hi, 0);
+              bindTileProgramAndDraw(6);
+            }
+          }
+        }
+
+        if (config.showGrid && mode === 'browse') {
+          const gridColors = [
+            [0.05, 0.68, 0.32, 0.48],
+            [0.05, 0.55, 0.95, 0.46],
+            [0.95, 0.48, 0.05, 0.42],
+            [0.90, 0.10, 0.62, 0.55],
+          ];
+          for (let i = 0; i < N; i++) {
+            const d = tileDepth[i];
+            if (d >= 2 && curS[i] < 1.25) continue;
+            const hw = homeW[i] * curS[i] * 0.5;
+            const hh = homeH[i] * curS[i] * 0.5;
+            const col = gridColors[d];
+            const bw = Math.min(0.08, 1.0 / Math.max(hw * 2, 1));
+            drawSolidQuad(curX[i] - hw, curY[i] - hh, curX[i] + hw, curY[i] + hh, col[0], col[1], col[2], col[3], 2.0, 1, 1, bw);
+          }
+        }
+
+        if (heroIdx >= 0 && mode !== 'browse') {
+          const tid = heroDisplayTid >= 0 ? heroDisplayTid : tileTid[heroIdx];
+          const growFrac = Math.max(0, Math.min(1, (heroSize - heroOriginSize) / Math.max(24, heroTargetSize * 0.12)));
+          const mixAmt = config.enhance ? growFrac : 0.0;
+          drawHeroQuad(heroX, heroY, heroSize, tid, heroIdx, mixAmt, 1.0);
+        }
+      }
+
+      function tick(now) {
+        const rawDt = (now - lastTime) / 1000;
+        lastTime = now;
+        const dt = Math.min(Math.max(rawDt, 0.001), 0.032);
+
+        const keepRunning = stepPhysics(dt);
+        render(keepRunning);
+
+        if (keepRunning) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          rafId = 0;
+        }
+      }
+
+      function isInsidePoster(x, y) {
+        const pad = 16;
+        return x >= stageX - pad && x <= stageX + stageW + pad &&
+               y >= stageY - pad && y <= stageY + stageH + pad;
+      }
+
+      function updateCursorVisual(x, y, show) {
+        if (isTouchDevice) {
+          cursorEl.classList.remove('visible');
+          stageEl.classList.remove('custom-cursor-active');
+          return;
+        }
+        cursorEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        if (show) {
+          cursorEl.classList.add('visible');
+          stageEl.classList.add('custom-cursor-active');
+        } else {
+          cursorEl.classList.remove('visible');
+          stageEl.classList.remove('custom-cursor-active');
+        }
+      }
+
+      let downX = 0, downY = 0, downTime = 0;
+
+      stageEl.addEventListener('pointermove', (e) => {
+        isTouchDevice = (e.pointerType === 'touch');
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+
+        if (mode === 'browse') {
+          pointerActive = isInsidePoster(pointerX, pointerY);
+          updateCursorVisual(pointerX, pointerY, pointerActive);
+          wake();
+        } else {
+          updateCursorVisual(pointerX, pointerY, true);
+        }
+      });
+
+      stageEl.addEventListener('pointerleave', () => {
+        pointerActive = false;
+        updateCursorVisual(pointerX, pointerY, false);
+        wake();
+      });
+
+      stageEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        downX = e.clientX;
+        downY = e.clientY;
+        downTime = performance.now();
+        cursorEl.classList.add('clicking');
+
+        if (e.pointerType === 'touch') {
+          isTouchDevice = true;
+          pointerX = e.clientX;
+          pointerY = e.clientY;
+          if (mode === 'browse' && isInsidePoster(pointerX, pointerY)) {
+            pointerActive = true;
+            hoveredIdx = hitTestTile(pointerX, pointerY);
+            updateCaption();
+            wake();
+          }
+        }
+      });
+
+      stageEl.addEventListener('pointerup', (e) => {
+        cursorEl.classList.remove('clicking');
+        const moveDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+        const elapsed = performance.now() - downTime;
+
+        if (mode === 'expanding' || mode === 'expanded') {
+          if (moveDist < 24) collapseHero();
+          return;
+        }
+
+        if (mode === 'browse') {
+          const isTap = moveDist < (e.pointerType === 'touch' ? 18 : 10) && elapsed < 500;
+          if (isTap && isInsidePoster(e.clientX, e.clientY)) {
+            const hit = hitTestTile(e.clientX, e.clientY);
+            if (hit >= 0) expandTile(hit);
+          }
+          if (e.pointerType === 'touch') {
+            pointerActive = false;
+            wake();
+          }
+        }
+      });
+
+      controlsWrap.addEventListener('pointerenter', () => {
+        updateCursorVisual(pointerX, pointerY, false);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (mode === 'expanding' || mode === 'expanded') {
+            collapseHero();
+          } else {
+            closeControlsPanel();
+          }
+        } else if (e.key === ' ' && (mode === 'expanding' || mode === 'expanded')) {
+          e.preventDefault();
+          collapseHero();
+        } else if (e.key === 'ArrowRight' && (mode === 'expanding' || mode === 'expanded')) {
+          e.preventDefault();
+          cycleExpandedIcon(1);
+        } else if (e.key === 'ArrowLeft' && (mode === 'expanding' || mode === 'expanded')) {
+          e.preventDefault();
+          cycleExpandedIcon(-1);
+        } else if ((e.key === 'g' || e.key === 'G') && mode === 'browse') {
+          config.showGrid = !config.showGrid;
+          gridToggle.checked = config.showGrid;
+          wake();
+        }
+      });
+
+      window.addEventListener('resize', () => computeLayout(false));
+
+      let controlsOpen = false;
+      function setControlsOpen(open) {
+        controlsOpen = open;
+        controlsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        controlsPanel.classList.toggle('hidden-panel', !open);
+      }
+      function closeControlsPanel() {
+        if (controlsOpen) setControlsOpen(false);
+      }
+
+      controlsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setControlsOpen(!controlsOpen);
+      });
+
+      controlsPanel.addEventListener('click', (e) => e.stopPropagation());
+      window.addEventListener('pointerdown', (e) => {
+        if (controlsOpen && !controlsWrap.contains(e.target)) {
+          closeControlsPanel();
+        }
+      });
+
+      lensPowerInput.addEventListener('input', () => {
+        config.lensPower = parseFloat(lensPowerInput.value);
+        lensPowerVal.textContent = config.lensPower.toFixed(2) + '×';
+        wake();
+      });
+
+      lensRadiusInput.addEventListener('input', () => {
+        config.lensRadius = parseFloat(lensRadiusInput.value);
+        lensRadiusVal.textContent = config.lensRadius.toFixed(2) + '×';
+        wake();
+      });
+
+      document.querySelectorAll('.spring-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          config.springKey = btn.dataset.spring;
+          document.querySelectorAll('.spring-opt').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+          });
+          wake();
+        });
+      });
+
+      enhanceToggle.addEventListener('change', () => {
+        config.enhance = enhanceToggle.checked;
+        wake();
+      });
+
+      gridToggle.addEventListener('change', () => {
+        config.showGrid = gridToggle.checked;
+        wake();
+      });
+
+      readThemeBg();
+      useWebGL = initWebGL();
+      if (!useWebGL) {
+        glCanvas.style.display = 'none';
+        fbCanvas.style.display = 'block';
+      } else {
+        texMosaic = createTexture(imgMosaicEl);
+        texAtlas  = createTexture(imgAtlasEl);
+      }
+
+      computeLayout(true);
+      updateCaption();
+      render(false);
+      loadingOverlay.classList.add('fade-out');
+      setTimeout(() => loadingOverlay.remove(), 420);
+    }
+  })();
+  </script>
+</body>
+</html>
